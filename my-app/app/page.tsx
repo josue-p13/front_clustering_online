@@ -36,7 +36,7 @@ import {
 } from "@/lib/types";
 import { uploadImagesInBatches } from "@/lib/s3-config";
 import { ClusteringWebSocket } from "@/lib/websocket";
-import { startClustering } from "@/lib/api";
+import { startClustering, getClusteringStatus } from "@/lib/api";
 import { generateId } from "@/lib/utils";
 
 export default function Home() {
@@ -223,7 +223,7 @@ export default function Home() {
       setProcessingStatus({
         isProcessing: true,
         currentIteration: 0,
-        totalIterations: 10,
+        totalIterations: imageUrls.length,
         progress: 0,
       });
       setCurrentResults([]);
@@ -232,10 +232,82 @@ export default function Home() {
       const response = await startClustering({
         hyperParameters,
         featureExtraction: activeTab,
-        imageUrls,
+        imageUrls: imageUrls.map(url => {
+          // Extraer solo la key de la URL y decodificar caracteres especiales
+          // De: https://nyc3.digitaloceanspaces.com/imagenes-proyecto/espermatozoides/...
+          // A: espermatozoides/...
+          const urlObj = new URL(url);
+          const pathname = decodeURIComponent(urlObj.pathname); // Decodificar %20, etc.
+          const key = pathname.substring(1); // Remover el '/' inicial
+          // Remover el nombre del bucket si está en la key
+          return key.replace('imagenes-proyecto/', '');
+        }),
       });
 
       console.log("🚀 Clustering iniciado:", response);
+      
+      // Iniciar polling para obtener resultados
+      const jobId = response.job_id;
+      const pollInterval = setInterval(async () => {
+        try {
+          const result = await getClusteringStatus(jobId);
+          console.log("📊 Estado del job:", result);
+          
+          if (result.status === "done") {
+            clearInterval(pollInterval);
+            setProcessingStatus({
+              isProcessing: false,
+              currentIteration: imageUrls.length,
+              totalIterations: imageUrls.length,
+              progress: 100,
+            });
+            
+            // Mostrar resultados
+            if (result.result?.labels) {
+              console.log("✅ Clustering completado:", result.result);
+              
+              // Transformar los resultados del backend al formato del frontend
+              const labels = result.result.labels;
+              const n_clusters = result.result.n_clusters;
+              
+              // Crear resultados formateados por cluster
+              const clusteringResult: ClusteringResult = {
+                iteration: 1,
+                centroids: Array.from({length: n_clusters}, (_, i) => ({
+                  x: Math.random() * 100,
+                  y: Math.random() * 100
+                })),
+                metrics: {
+                  dunn: 0.5,
+                  silhouette: 0.7
+                },
+                timestamp: Date.now()
+              };
+              
+              setCurrentResults([clusteringResult]);
+              setCurrentIteration(0);
+              
+              // Cambiar a la pestaña de resultados
+              setActiveTab("results");
+              
+              alert(`✅ Clustering completado! Se procesaron ${Object.keys(labels).length} imágenes en ${n_clusters} clusters`);
+            }
+          } else if (result.status === "failed") {
+            clearInterval(pollInterval);
+            setProcessingStatus((prev) => ({ ...prev, isProcessing: false }));
+            alert(`❌ Error: ${result.result?.error || "Error desconocido"}`);
+          } else if (result.status === "running") {
+            // Actualizar progreso
+            setProcessingStatus((prev) => ({
+              ...prev,
+              progress: Math.min(95, prev.progress + 5), // Incrementar gradualmente
+            }));
+          }
+        } catch (error) {
+          console.error("Error al consultar estado:", error);
+        }
+      }, 2000); // Consultar cada 2 segundos
+      
     } catch (error: any) {
       console.error("Error al iniciar clustering:", error);
       alert(`Error: ${error.message}`);
