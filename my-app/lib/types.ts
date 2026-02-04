@@ -1,13 +1,19 @@
 // Tipos para la aplicación de clustering
 
-export type TabType = 'data' | 'moments' | 'sift' | 'hog' | 'embeddings' | 'results';
+export type TabType =
+  | "data"
+  | "moments"
+  | "sift"
+  | "hog"
+  | "embeddings"
+  | "results";
 
 export interface HyperParameters {
   n_clusters: number;
   learning_rate: number;
-  epochs: number;
   p: number;
   random_state?: number;
+  cluster_sizes: number[]; // OBLIGATORIO: cantidad de imágenes por cluster
 }
 
 export interface Centroid {
@@ -49,3 +55,6 @@ export interface SavedResult {
   timestamp: number;
   name: string;
 }
+
+// Tipo para hiperparámetros por pestaña
+export type HyperParametersByTab = Record<TabType, HyperParameters | null>;

@@ -16,8 +16,8 @@ import Tabs from "@/components/ui/Tabs";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import Badge from "@/components/ui/Badge";
+import ThemeToggle from "@/components/ui/ThemeToggle";
 import ImageUpload from "@/components/tabs/ImageUpload";
-import HyperParametersForm from "@/components/tabs/HyperParametersForm";
 import SIFTTab from "@/components/tabs/SIFTTab";
 import HOGTab from "@/components/tabs/HOGTab";
 import EmbeddingsTab from "@/components/tabs/EmbeddingsTab";
@@ -26,6 +26,8 @@ import ResultsTab from "@/components/tabs/ResultsTab";
 import CentroidVisualization from "@/components/visualization/CentroidVisualization";
 import Timeline from "@/components/visualization/Timeline";
 import MetricsDisplay from "@/components/visualization/MetricsDisplay";
+import ClusterHistogram from "@/components/visualization/ClusterHistogram";
+import ClusterGallery from "@/components/visualization/ClusterGallery";
 import {
   TabType,
   HyperParameters,
@@ -36,7 +38,11 @@ import {
 } from "@/lib/types";
 import { uploadImagesInBatches } from "@/lib/s3-config";
 import { ClusteringWebSocket } from "@/lib/websocket";
-import { startClustering, getClusteringStatus } from "@/lib/api";
+import {
+  startClustering,
+  subscribeToJobEvents,
+  ImageLabelData,
+} from "@/lib/api";
 import { generateId } from "@/lib/utils";
 
 export default function Home() {
@@ -44,17 +50,27 @@ export default function Home() {
   const [activeTab, setActiveTab] = useState<TabType>("data");
 
   // Estado de imágenes
+  const [uploadedImages, setUploadedImages] = useState<{
+    imagesByClass: { [className: string]: File[] };
+    rootFolder: string;
+    urls: string[];
+    classes: string[];
+  } | null>(null);
   const [images, setImages] = useState<UploadedImage[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const [imageUrls, setImageUrls] = useState<string[]>([]);
   const [datasetClasses, setDatasetClasses] = useState<string[]>([]);
 
-  // Estado de hiperparámetros
-  const [hyperParameters, setHyperParameters] = useState<HyperParameters>({
-    n_clusters: 3,
-    learning_rate: 0.01,
-    epochs: 50,
-    p: 3,
+  // Estado de hiperparámetros - INDEPENDIENTE POR PESTAÑA
+  const [hyperParametersByTab, setHyperParametersByTab] = useState<
+    Record<TabType, HyperParameters | null>
+  >({
+    data: null,
+    moments: null,
+    sift: null,
+    hog: null,
+    embeddings: null,
+    results: null,
   });
 
   // Estado de procesamiento
@@ -65,15 +81,60 @@ export default function Home() {
     progress: 0,
   });
 
-  // Estado de resultados
-  const [currentResults, setCurrentResults] = useState<ClusteringResult[]>([]);
+  // Estado de resultados - Separado por pestaña
+  const [resultsByTab, setResultsByTab] = useState<
+    Record<TabType, ClusteringResult[]>
+  >({
+    data: [],
+    moments: [],
+    sift: [],
+    hog: [],
+    embeddings: [],
+    results: [],
+  });
   const [currentIteration, setCurrentIteration] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [savedResults, setSavedResults] = useState<SavedResult[]>([]);
 
+  // 🆕 Estado para asignaciones de imágenes a clusters en tiempo real
+  const [imageAssignmentsByTab, setImageAssignmentsByTab] = useState<
+    Record<TabType, ImageLabelData[]>
+  >({
+    data: [],
+    moments: [],
+    sift: [],
+    hog: [],
+    embeddings: [],
+    results: [],
+  });
+
+  // 🆕 Estado para conteo de imágenes por cluster
+  const [clusterCountsByTab, setClusterCountsByTab] = useState<
+    Record<TabType, Record<number, number>>
+  >({
+    data: {},
+    moments: {},
+    sift: {},
+    hog: {},
+    embeddings: {},
+    results: {},
+  });
+
+  // Resultados actuales basados en la pestaña activa
+  const currentResults = resultsByTab[activeTab] || [];
+  const currentImageAssignments = imageAssignmentsByTab[activeTab] || [];
+  const currentClusterCounts = clusterCountsByTab[activeTab] || {};
+
   // Referencias
   const wsRef = useRef<ClusteringWebSocket | null>(null);
   const playIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const sseCloseRef = useRef<(() => void) | null>(null);
+  const activeTabRef = useRef<TabType>(activeTab);
+
+  // Mantener activeTabRef sincronizado con activeTab
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
 
   // Inicializar WebSocket
   useEffect(() => {
@@ -82,17 +143,26 @@ export default function Home() {
 
     wsRef.current.onClusteringResult((result: ClusteringResult) => {
       console.log("📊 Nuevo resultado recibido:", result);
-      
-      setCurrentResults((prev) => {
-        const exists = prev.some((r) => r.iteration === result.iteration);
+
+      setResultsByTab((prev) => {
+        const currentTab = activeTabRef.current;
+        const currentTabResults = prev[currentTab] || [];
+        const exists = currentTabResults.some(
+          (r) => r.iteration === result.iteration,
+        );
         if (exists) return prev;
-        
-        const newResults = [...prev, result].sort((a, b) => a.iteration - b.iteration);
-        
+
+        const newResults = [...currentTabResults, result].sort(
+          (a, b) => a.iteration - b.iteration,
+        );
+
         // Actualizar iteración actual a la más reciente
         setCurrentIteration(result.iteration);
-        
-        return newResults;
+
+        return {
+          ...prev,
+          [currentTab]: newResults,
+        };
       });
 
       setProcessingStatus((prev) => ({
@@ -130,6 +200,10 @@ export default function Home() {
       if (playIntervalRef.current) {
         clearInterval(playIntervalRef.current);
       }
+      // Cerrar conexión SSE si existe
+      if (sseCloseRef.current) {
+        sseCloseRef.current();
+      }
     };
   }, []);
 
@@ -138,7 +212,9 @@ export default function Home() {
     if (isPlaying && currentResults.length > 0) {
       playIntervalRef.current = setInterval(() => {
         setCurrentIteration((prev) => {
-          const currentIndex = currentResults.findIndex((r) => r.iteration === prev);
+          const currentIndex = currentResults.findIndex(
+            (r) => r.iteration === prev,
+          );
           if (currentIndex < currentResults.length - 1) {
             return currentResults[currentIndex + 1].iteration;
           } else {
@@ -162,11 +238,13 @@ export default function Home() {
 
   // Handlers
   const handleImagesUploaded = (urls: string[], classes: string[]) => {
-    setImageUrls(urls)
-    setDatasetClasses(classes)
-    alert(`✅ ${urls.length} imágenes subidas exitosamente (${classes.length} clases)`)
-  }
-  
+    setImageUrls(urls);
+    setDatasetClasses(classes);
+    alert(
+      `✅ ${urls.length} imágenes subidas exitosamente (${classes.length} clases)`,
+    );
+  };
+
   const handleUploadToS3 = async () => {
     if (images.length === 0) return;
 
@@ -183,10 +261,10 @@ export default function Home() {
             prev.map((img, idx) =>
               idx === imageIndex
                 ? { ...img, uploadProgress: progress.percentage }
-                : img
-            )
+                : img,
+            ),
           );
-        }
+        },
       );
 
       setImages((prev) =>
@@ -195,11 +273,11 @@ export default function Home() {
           uploaded: true,
           uploadProgress: 100,
           s3Key: urls[idx],
-        }))
+        })),
       );
 
       setImageUrls(urls);
-      alert("✅ Imágenes subidas exitosamente a DigitalOcean Spaces");
+      alert("✅ Imágenes subidas exitosamente");
     } catch (error) {
       console.error("Error al subir imágenes:", error);
       alert("❌ Error al subir imágenes. Verifica tu configuración de S3.");
@@ -209,8 +287,14 @@ export default function Home() {
   };
 
   const handleStartClustering = async () => {
-    if (activeTab === "data" || activeTab === "results" || activeTab === "moments") {
-      alert("Por favor selecciona una pestaña de extracción de características válida (SIFT, HOG, o Embeddings)");
+    if (
+      activeTab === "data" ||
+      activeTab === "results" ||
+      activeTab === "moments"
+    ) {
+      alert(
+        "Por favor selecciona una pestaña de extracción de características válida (SIFT, HOG, o Embeddings)",
+      );
       return;
     }
 
@@ -226,107 +310,289 @@ export default function Home() {
         totalIterations: imageUrls.length,
         progress: 0,
       });
-      setCurrentResults([]);
+      // Limpiar solo los resultados de la pestaña activa
+      setResultsByTab((prev) => ({
+        ...prev,
+        [activeTab]: [],
+      }));
       setCurrentIteration(0);
 
+      // 🆕 Limpiar asignaciones de imágenes y conteos de clusters
+      setImageAssignmentsByTab((prev) => ({
+        ...prev,
+        [activeTab]: [],
+      }));
+      setClusterCountsByTab((prev) => ({
+        ...prev,
+        [activeTab]: {},
+      }));
+
+      const currentHyperParams = hyperParametersByTab[activeTab];
+
+      if (!currentHyperParams) {
+        alert(
+          "⚠️ Debes configurar los hiperparámetros primero haciendo clic en 'Aplicar Configuración'",
+        );
+        setProcessingStatus({
+          isProcessing: false,
+          currentIteration: 0,
+          totalIterations: 0,
+          progress: 0,
+        });
+        return;
+      }
+
       const response = await startClustering({
-        hyperParameters,
+        hyperParameters: currentHyperParams,
         featureExtraction: activeTab,
-        imageUrls: imageUrls.map(url => {
-          // Extraer solo la key de la URL y decodificar caracteres especiales
-          // De: https://nyc3.digitaloceanspaces.com/imagenes-proyecto/espermatozoides/...
-          // A: espermatozoides/...
-          const urlObj = new URL(url);
-          const pathname = decodeURIComponent(urlObj.pathname); // Decodificar %20, etc.
-          const key = pathname.substring(1); // Remover el '/' inicial
-          // Remover el nombre del bucket si está en la key
-          return key.replace('imagenes-proyecto/', '');
+        imageUrls: imageUrls.map((url) => {
+          try {
+            const urlObj = new URL(url);
+            const pathname = decodeURIComponent(urlObj.pathname);
+            let key = pathname.substring(1);
+            // Si la key empieza con el nombre del bucket, removerlo
+            if (key.startsWith("imagenes-proyecto/")) {
+              key = key.replace("imagenes-proyecto/", "");
+            }
+            console.log("🔍 URL → Key:", url, "→", key);
+            return key;
+          } catch (error) {
+            console.error("❌ Error parsing URL:", url, error);
+            return url;
+          }
         }),
       });
 
       console.log("🚀 Clustering iniciado:", response);
-      
-      // Iniciar polling para obtener resultados
+
+      // Array temporal para acumular resultados de épocas
+      const epochResults: ClusteringResult[] = [];
+
+      // Conectar a eventos SSE para recibir resultados en tiempo real
       const jobId = response.job_id;
-      const pollInterval = setInterval(async () => {
-        try {
-          const result = await getClusteringStatus(jobId);
-          console.log("📊 Estado del job:", result);
-          
-          if (result.status === "done") {
-            clearInterval(pollInterval);
+      const closeSSE = subscribeToJobEvents(
+        jobId,
+        // onEpoch: Recibir resultado de cada época
+        (epochData) => {
+          // Mostrar TODAS las épocas
+          console.log(`📊 Datos recibidos:`, epochData);
+
+          // 1. SOLUCIÓN NaN: Calcular iteración segura
+          // Si viene undefined (final_metrics), asumimos que es el final (total de imágenes)
+          // Forzamos conversión a número para evitar duplicados por tipos (string vs number)
+          const safeIteration =
+            epochData.iteration !== undefined && epochData.iteration !== null
+              ? Number(epochData.iteration)
+              : imageUrls.length;
+
+          // Transformar centroides del backend al formato del frontend
+          const centroidsData = Array.isArray(epochData.centroids)
+            ? epochData.centroids
+            : [];
+
+          const centroids = centroidsData.map((centroid, idx) => {
+            const c = Array.isArray(centroid) ? centroid : [0, 0];
+            return {
+              x: c[0] !== undefined ? c[0] : idx * 20,
+              y: c[1] !== undefined ? c[1] : idx * 20,
+            };
+          });
+
+          // 2. CAPTURA DE NUEVAS MÉTRICAS
+          const result: ClusteringResult = {
+            iteration: safeIteration,
+            centroids,
+            metrics: {
+              dunn: epochData.metrics?.dunn || 0,
+              silhouette: epochData.metrics?.silhouette || 0,
+            },
+            timestamp: Date.now(),
+          };
+
+          console.log(
+            `📊 Resultado procesado para iteración ${safeIteration}:`,
+            result,
+          );
+
+          // Evitar duplicados: Si ya existe un resultado para esta iteración, reemplazarlo
+          // Esto previene el error "Encountered two children with the same key"
+          const existingIndex = epochResults.findIndex(
+            (r) => r.iteration === safeIteration,
+          );
+
+          if (existingIndex !== -1) {
+            console.log(
+              `♻️ Actualizando iteración existente: ${safeIteration}`,
+            );
+            epochResults[existingIndex] = result;
+          } else {
+            epochResults.push(result);
+          }
+
+          // Ordenar por iteración para evitar saltos en la línea de tiempo
+          epochResults.sort((a, b) => a.iteration - b.iteration);
+
+          // Actualizar resultados en tiempo real para la pestaña activa
+          const currentTab = activeTabRef.current;
+          setResultsByTab((prev) => ({
+            ...prev,
+            [currentTab]: [...epochResults],
+          }));
+          setCurrentIteration(safeIteration);
+
+          // Actualizar progreso
+          setProcessingStatus((prev) => ({
+            ...prev,
+            currentIteration: safeIteration,
+            progress: Math.min(99, (safeIteration / imageUrls.length) * 100),
+          }));
+        },
+
+        // onStatus: Cambio de estado del job
+        (status) => {
+          console.log("📊 Estado del job:", status);
+
+          if (status === "done") {
+            console.log("✅ Clustering terminado - Actualizando estado");
+
+            // Cerrar conexión SSE
+            if (closeSSE) {
+              closeSSE();
+              sseCloseRef.current = null;
+            }
+
+            // Actualizar estado de procesamiento PRIMERO - Resetear completamente
             setProcessingStatus({
               isProcessing: false,
-              currentIteration: imageUrls.length,
-              totalIterations: imageUrls.length,
-              progress: 100,
+              currentIteration: 0,
+              totalIterations: 0,
+              progress: 0,
             });
-            
-            // Mostrar resultados
-            if (result.result?.labels) {
-              console.log("✅ Clustering completado:", result.result);
-              
-              // Transformar los resultados del backend al formato del frontend
-              const labels = result.result.labels;
-              const n_clusters = result.result.n_clusters;
-              
-              // Crear resultados formateados por cluster
-              const clusteringResult: ClusteringResult = {
-                iteration: 1,
-                centroids: Array.from({length: n_clusters}, (_, i) => ({
-                  x: Math.random() * 100,
-                  y: Math.random() * 100
-                })),
-                metrics: {
-                  dunn: 0.5,
-                  silhouette: 0.7
-                },
-                timestamp: Date.now()
-              };
-              
-              setCurrentResults([clusteringResult]);
-              setCurrentIteration(0);
-              
-              // Cambiar a la pestaña de resultados
-              setActiveTab("results");
-              
-              alert(`✅ Clustering completado! Se procesaron ${Object.keys(labels).length} imágenes en ${n_clusters} clusters`);
+
+            // Asegurar que los resultados estén actualizados en la pestaña activa
+            if (epochResults.length > 0) {
+              const currentTab = activeTabRef.current;
+              setResultsByTab((prev) => ({
+                ...prev,
+                [currentTab]: epochResults,
+              }));
+              // Empezar desde la primera iteración para poder reproducir
+              setCurrentIteration(epochResults[0].iteration);
+
+              // Pequeño delay para asegurar que el estado se actualice antes de cambiar tab
+              setTimeout(() => {
+                // Cambiar a la pestaña de resultados
+                setActiveTab("results");
+
+                alert(
+                  `✅ Clustering completado! ${epochResults.length} pasos procesados con ${currentHyperParams.n_clusters} clusters`,
+                );
+              }, 100);
+            } else {
+              alert("✅ Clustering completado!");
             }
-          } else if (result.status === "failed") {
-            clearInterval(pollInterval);
-            setProcessingStatus((prev) => ({ ...prev, isProcessing: false }));
-            alert(`❌ Error: ${result.result?.error || "Error desconocido"}`);
-          } else if (result.status === "running") {
-            // Actualizar progreso
+          } else if (status === "failed") {
+            console.log("❌ Clustering falló - Actualizando estado");
+            if (closeSSE) {
+              closeSSE();
+              sseCloseRef.current = null;
+            }
+            setProcessingStatus({
+              isProcessing: false,
+              currentIteration: 0,
+              totalIterations: 0,
+              progress: 0,
+            });
+            alert(`❌ Error en el clustering`);
+          }
+        },
+        // onProgress: Progreso de extracción de características
+        (progress) => {
+          if (progress.phase === "feature_extraction") {
+            console.log(
+              `📊 Extracción: ${progress.done}/${progress.total} (${progress.pct}%)`,
+            );
             setProcessingStatus((prev) => ({
               ...prev,
-              progress: Math.min(95, prev.progress + 5), // Incrementar gradualmente
+              progress: Math.min(50, progress.pct / 2), // 0-50% para extracción
             }));
           }
-        } catch (error) {
-          console.error("Error al consultar estado:", error);
-        }
-      }, 2000); // Consultar cada 2 segundos
-      
-    } catch (error: any) {
+        },
+        // 🆕 onImageLabel: Recibir asignación de imagen a cluster en tiempo real
+        (labelData) => {
+          console.log("🏷️ Label recibido:", labelData);
+
+          const currentTab = activeTabRef.current;
+
+          // Agregar nueva asignación
+          setImageAssignmentsByTab((prev) => ({
+            ...prev,
+            [currentTab]: [...prev[currentTab], labelData],
+          }));
+
+          // Actualizar conteo de clusters
+          setClusterCountsByTab((prev) => {
+            const currentCounts = { ...prev[currentTab] };
+            currentCounts[labelData.cluster] =
+              (currentCounts[labelData.cluster] || 0) + 1;
+
+            return {
+              ...prev,
+              [currentTab]: currentCounts,
+            };
+          });
+        },
+        // onError
+        (error) => {
+          console.error("❌ Error SSE:", error);
+          setProcessingStatus((prev) => ({ ...prev, isProcessing: false }));
+        },
+      );
+
+      // Guardar referencia para cleanup
+      sseCloseRef.current = closeSSE;
+    } catch (error: unknown) {
       console.error("Error al iniciar clustering:", error);
-      alert(`Error: ${error.message}`);
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
+      alert(`Error: ${errorMessage}`);
       setProcessingStatus((prev) => ({ ...prev, isProcessing: false }));
     }
   };
 
   const handleStopClustering = () => {
-    setProcessingStatus((prev) => ({ ...prev, isProcessing: false }));
+    console.log("⏸️ Deteniendo clustering manualmente");
+
+    // Cerrar conexión SSE si existe
+    if (sseCloseRef.current) {
+      sseCloseRef.current();
+      sseCloseRef.current = null;
+    }
+
+    // Resetear estado de procesamiento completamente
+    setProcessingStatus({
+      isProcessing: false,
+      currentIteration: 0,
+      totalIterations: 0,
+      progress: 0,
+    });
+
     alert("⏸️ Clustering detenido");
   };
 
   const handleSaveResults = () => {
     if (currentResults.length === 0) return;
 
+    const currentHyperParams = hyperParametersByTab[activeTab];
+    if (!currentHyperParams) {
+      alert("⚠️ No hay hiperparámetros configurados para guardar");
+      return;
+    }
+
     const newResult: SavedResult = {
       id: generateId(),
       tabType: activeTab,
-      hyperParameters,
+      hyperParameters: currentHyperParams,
       results: currentResults,
       timestamp: Date.now(),
       name: `Clustering ${activeTab.toUpperCase()} - ${new Date().toLocaleString("es-ES")}`,
@@ -343,22 +609,36 @@ export default function Home() {
   };
 
   const handleViewResult = (result: SavedResult) => {
-    setCurrentResults(result.results);
+    // Cargar resultados en la pestaña correspondiente
+    setResultsByTab((prev) => ({
+      ...prev,
+      [result.tabType]: result.results,
+    }));
     setCurrentIteration(result.results[0]?.iteration || 0);
     setActiveTab(result.tabType);
   };
 
   const uploadedCount = images.filter((img) => img.uploaded).length;
   const hasData = imageUrls.length > 0;
+
+  // Calcular el total de imágenes cargadas
+  const totalImages = uploadedImages
+    ? Object.values(uploadedImages.imagesByClass).reduce(
+        (total, files) => total + files.length,
+        0,
+      )
+    : 0;
+
   const canStartClustering =
     hasData &&
     !processingStatus.isProcessing &&
     activeTab !== "data" &&
     activeTab !== "results" &&
-    activeTab !== "moments";
+    activeTab !== "moments" &&
+    hyperParametersByTab[activeTab] !== null;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-50 via-blue-50 to-purple-50">
+    <div className="min-h-screen">
       {/* Header */}
       <header className="bg-white shadow-md border-b border-gray-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
@@ -378,11 +658,13 @@ export default function Home() {
                   Procesando... {processingStatus.progress.toFixed(0)}%
                 </Badge>
               )}
-              {hasData && (
+              {uploadedCount > 0 && (
                 <Badge variant="success" size="lg">
-                  {uploadedCount} imagen{uploadedCount !== 1 ? "es" : ""} lista{uploadedCount !== 1 ? "s" : ""}
+                  {uploadedCount} imagen{uploadedCount !== 1 ? "es" : ""}{" "}
+                  cargadas
                 </Badge>
               )}
+              <ThemeToggle />
             </div>
           </div>
         </div>
@@ -399,12 +681,12 @@ export default function Home() {
               id: "data",
               label: "Carga de Datos",
               icon: <Upload className="h-4 w-4" />,
-              badge: images.length,
+              badge: uploadedCount,
             },
             {
               id: "moments",
               label: "Momentos",
-              icon: <Sparkles className="h-4 w-4" />,
+              icon: <ImageIcon className="h-4 w-4" />,
               disabled: true,
             },
             {
@@ -415,7 +697,7 @@ export default function Home() {
             {
               id: "hog",
               label: "HOG",
-              icon: <ImageIcon className="h-4 w-4" />,
+              icon: <Sparkles className="h-4 w-4" />,
             },
             {
               id: "embeddings",
@@ -434,25 +716,57 @@ export default function Home() {
         {/* Tab Content */}
         <div className="mt-8 space-y-6">
           {activeTab === "data" && (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              <div className="lg:col-span-2">
-                <ImageUpload
-                  onUploadComplete={handleImagesUploaded}
-                />
-              </div>
-              <div>
-                <HyperParametersForm
-                  onSubmit={setHyperParameters}
-                  disabled={processingStatus.isProcessing}
-                />
-              </div>
+            <div className="w-full">
+              <ImageUpload
+                onUploadComplete={handleImagesUploaded}
+                persistedState={uploadedImages}
+                onStateChange={setUploadedImages}
+              />
             </div>
           )}
 
-          {activeTab === "moments" && <MomentsTab />}
-          {activeTab === "sift" && <SIFTTab />}
-          {activeTab === "hog" && <HOGTab />}
-          {activeTab === "embeddings" && <EmbeddingsTab />}
+          {activeTab === "moments" && (
+            <MomentsTab disabled={processingStatus.isProcessing} />
+          )}
+
+          {activeTab === "sift" && (
+            <SIFTTab
+              hyperParameters={hyperParametersByTab.sift}
+              onHyperParametersChange={(params) =>
+                setHyperParametersByTab((prev) => ({ ...prev, sift: params }))
+              }
+              disabled={processingStatus.isProcessing}
+              totalImages={totalImages}
+              hasData={hasData}
+            />
+          )}
+
+          {activeTab === "hog" && (
+            <HOGTab
+              hyperParameters={hyperParametersByTab.hog}
+              onHyperParametersChange={(params) =>
+                setHyperParametersByTab((prev) => ({ ...prev, hog: params }))
+              }
+              disabled={processingStatus.isProcessing}
+              totalImages={totalImages}
+              hasData={hasData}
+            />
+          )}
+
+          {activeTab === "embeddings" && (
+            <EmbeddingsTab
+              hyperParameters={hyperParametersByTab.embeddings}
+              onHyperParametersChange={(params) =>
+                setHyperParametersByTab((prev) => ({
+                  ...prev,
+                  embeddings: params,
+                }))
+              }
+              disabled={processingStatus.isProcessing}
+              totalImages={totalImages}
+              hasData={hasData}
+            />
+          )}
 
           {activeTab === "results" && (
             <ResultsTab
@@ -469,14 +783,25 @@ export default function Home() {
                 <div>
                   <h3 className="text-lg font-semibold text-gray-900 mb-1">
                     {activeTab === "moments" && "Momentos Hu/Zernike"}
-                    {activeTab === "sift" && "SIFT - Scale-Invariant Feature Transform"}
-                    {activeTab === "hog" && "HOG - Histogram of Oriented Gradients"}
+                    {activeTab === "sift" &&
+                      "SIFT - Scale-Invariant Feature Transform"}
+                    {activeTab === "hog" &&
+                      "HOG - Histogram of Oriented Gradients"}
                     {activeTab === "embeddings" && "Embeddings - Deep Learning"}
                   </h3>
                   <p className="text-sm text-gray-600">
-                    {!hasData && "⚠️ Sube imágenes en la pestaña 'Carga de Datos' para comenzar"}
-                    {hasData && !processingStatus.isProcessing && "✅ Listo para iniciar clustering"}
-                    {processingStatus.isProcessing && "🔄 Procesamiento en curso..."}
+                    {!hasData &&
+                      "⚠️ Sube imágenes en la pestaña 'Carga de Datos' para comenzar"}
+                    {hasData &&
+                      !processingStatus.isProcessing &&
+                      currentResults.length === 0 &&
+                      "✅ Listo para iniciar clustering"}
+                    {hasData &&
+                      !processingStatus.isProcessing &&
+                      currentResults.length > 0 &&
+                      "✅ Clustering completado - Puedes ver resultados o iniciar uno nuevo"}
+                    {processingStatus.isProcessing &&
+                      `🔄 Procesamiento en curso... ${processingStatus.progress.toFixed(0)}%`}
                   </p>
                 </div>
                 <div className="flex gap-3">
@@ -515,28 +840,60 @@ export default function Home() {
           )}
 
           {/* Visualizaciones - Solo cuando hay resultados */}
-          {currentResults.length > 0 && activeTab !== "data" && activeTab !== "results" && (
-            <>
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <CentroidVisualization
-                  results={currentResults}
-                  currentIteration={currentIteration}
-                />
-                <MetricsDisplay
-                  results={currentResults}
-                  currentIteration={currentIteration}
-                />
-              </div>
+          {currentResults.length > 0 &&
+            activeTab !== "data" &&
+            activeTab !== "results" && (
+              <>
+                {/* Gráfico de Centroides - Grande arriba */}
+                <div className="w-full">
+                  <CentroidVisualization
+                    results={currentResults}
+                    currentIteration={currentIteration}
+                  />
+                </div>
 
-              <Timeline
-                results={currentResults}
-                currentIteration={currentIteration}
-                onIterationChange={setCurrentIteration}
-                isPlaying={isPlaying}
-                onPlayPause={() => setIsPlaying(!isPlaying)}
-              />
-            </>
-          )}
+                {/* Timeline - Justo debajo del gráfico */}
+                <Timeline
+                  results={currentResults}
+                  currentIteration={currentIteration}
+                  onIterationChange={setCurrentIteration}
+                  isPlaying={isPlaying}
+                  onPlayPause={() => setIsPlaying(!isPlaying)}
+                />
+
+                {/* Métricas - Abajo */}
+                <div className="w-full">
+                  <MetricsDisplay
+                    results={currentResults}
+                    currentIteration={currentIteration}
+                  />
+                </div>
+
+                {/* 🆕 Histograma de Clusters en Tiempo Real */}
+                <div className="w-full">
+                  <ClusterHistogram
+                    clusterCounts={currentClusterCounts}
+                    totalImages={totalImages}
+                    nClusters={hyperParametersByTab[activeTab]?.n_clusters || 3}
+                    isProcessing={processingStatus.isProcessing}
+                  />
+                </div>
+
+                {/* 🆕 Galería de Imágenes por Cluster */}
+                <div className="w-full">
+                  <ClusterGallery
+                    imageAssignments={currentImageAssignments.map((ia) => ({
+                      imageKey: ia.image_key,
+                      cluster: ia.cluster,
+                      confidence: ia.confidence,
+                    }))}
+                    nClusters={hyperParametersByTab[activeTab]?.n_clusters || 3}
+                    imageUrls={imageUrls}
+                    isProcessing={processingStatus.isProcessing}
+                  />
+                </div>
+              </>
+            )}
         </div>
       </main>
 

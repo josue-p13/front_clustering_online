@@ -1,31 +1,12 @@
+// lib/s3-config.ts
 // Configuración para DigitalOcean Spaces (S3)
-import { S3Client } from "@aws-sdk/client-s3";
-import { Upload } from "@aws-sdk/lib-storage";
+// Las subidas se hacen a través de la API route /api/upload
 
-// Configuración de DigitalOcean Spaces
-// Actualiza estas variables con tus credenciales
 export const S3_CONFIG = {
-  endpoint: 'https://nyc3.digitaloceanspaces.com',
+  endpoint: "https://nyc3.digitaloceanspaces.com",
   region: "NYC3",
   bucket: "imagenes-proyecto",
-  accessKeyId: "DO8012KLZA9PEWTVRQA3",
-  secretAccessKey: "8+xFL9e4KlZeI3gsVjarz8jnT62FxSyMfE8EbkgSY5w",
 };
-
-// Cliente S3 con configuración para navegador
-export const s3Client = new S3Client({
-  endpoint: S3_CONFIG.endpoint,
-  region: S3_CONFIG.region,
-  credentials: {
-    accessKeyId: S3_CONFIG.accessKeyId,
-    secretAccessKey: S3_CONFIG.secretAccessKey,
-  }
-});
-
-// Tamaño de lote recomendado para imágenes
-// DigitalOcean Spaces tiene un límite de 5GB por archivo
-// Recomendamos procesar en lotes de 10-20 imágenes a la vez
-export const BATCH_SIZE = 15;
 
 export interface UploadProgress {
   loaded: number;
@@ -33,128 +14,128 @@ export interface UploadProgress {
   percentage: number;
 }
 
-export async function uploadImageToSpaces(
-  file: File,
-  onProgress?: (progress: UploadProgress) => void
-): Promise<string> {
-  const key = `images/${Date.now()}-${file.name}`;
-
-  const upload = new Upload({
-    client: s3Client,
-    params: {
-      Bucket: S3_CONFIG.bucket,
-      Key: key,
-      Body: file,
-      ACL: "public-read",
-      ContentType: file.type,
-    },
-  });
-
-  upload.on("httpUploadProgress", (progress) => {
-    if (onProgress && progress.loaded && progress.total) {
-      onProgress({
-        loaded: progress.loaded,
-        total: progress.total,
-        percentage: Math.round((progress.loaded / progress.total) * 100),
-      });
-    }
-  });
-
-  await upload.done();
-  
-  // Retornar la URL pública de la imagen
-  return `${S3_CONFIG.endpoint}/${S3_CONFIG.bucket}/${key}`;
-}
-
-// Función para subir directamente a S3 desde el cliente
+/**
+ * Sube un archivo a S3 a través de la API route de Next.js
+ */
 export async function uploadToS3(
   file: File,
   folderPath?: string,
-  onProgress?: (progress: UploadProgress) => void
+  onProgress?: (progress: UploadProgress) => void,
 ): Promise<string> {
   try {
-    console.log('🚀 Iniciando subida directa a S3...', {
+    console.log("🚀 Subiendo archivo vía API route...", {
       fileName: file.name,
       fileSize: file.size,
-      bucket: S3_CONFIG.bucket,
-      endpoint: S3_CONFIG.endpoint,
-      folderPath
-    })
+      folderPath,
+    });
 
-    // Construir la ruta: si hay folderPath, usarlo directamente
-    // Estructura: Normal_Sperm/imagen.bmp
-    const key = folderPath 
-      ? `${folderPath}/${file.name}`
-      : `images/${Date.now()}-${file.name}`
+    const formData = new FormData();
+    formData.append("file", file);
+    if (folderPath) {
+      formData.append("folderPath", folderPath);
+    }
 
-    const upload = new Upload({
-      client: s3Client,
-      params: {
-        Bucket: S3_CONFIG.bucket,
-        Key: key,
-        Body: file,
-        ContentType: file.type,
-      },
-    })
+    // Simular progreso (la API route no soporta streaming de progreso fácilmente)
+    if (onProgress) {
+      onProgress({ loaded: 0, total: file.size, percentage: 0 });
+    }
 
-    upload.on("httpUploadProgress", (progress) => {
-      if (onProgress && progress.loaded && progress.total) {
-        const percentage = Math.round((progress.loaded / progress.total) * 100)
-        console.log(`📊 Progreso: ${percentage}%`)
-        onProgress({
-          loaded: progress.loaded,
-          total: progress.total,
-          percentage,
-        })
-      }
-    })
+    const response = await fetch("/api/upload", {
+      method: "POST",
+      body: formData,
+    });
 
-    const result = await upload.done()
-    console.log('✅ Subida completada:', result)
-    
-    const url = `${S3_CONFIG.endpoint}/${S3_CONFIG.bucket}/${key}`
-    console.log('📍 URL generada:', url)
-    return url
+    if (!response.ok) {
+      const errorData = await response.json();
+      throw new Error(errorData.error || "Error al subir archivo");
+    }
+
+    const data = await response.json();
+
+    if (onProgress) {
+      onProgress({ loaded: file.size, total: file.size, percentage: 100 });
+    }
+
+    console.log("✅ Archivo subido:", data.url);
+    return data.url;
   } catch (error) {
-    console.error('❌ Error al subir archivo:', error)
-    throw new Error(`Error al subir ${file.name}: ${error instanceof Error ? error.message : 'Error desconocido'}`)
+    console.error("❌ Error al subir archivo:", error);
+    throw new Error(
+      `Error al subir ${file.name}: ${error instanceof Error ? error.message : "Error desconocido"}`,
+    );
   }
 }
 
+/**
+ * Sube múltiples archivos en lotes
+ */
 export async function uploadImagesInBatches(
   files: File[],
   onBatchProgress?: (batchIndex: number, totalBatches: number) => void,
-  onImageProgress?: (imageIndex: number, progress: UploadProgress) => void
+  onImageProgress?: (imageIndex: number, progress: UploadProgress) => void,
 ): Promise<string[]> {
   const urls: string[] = [];
-  const batches: File[][] = [];
-  
-  // Dividir en lotes
-  for (let i = 0; i < files.length; i += BATCH_SIZE) {
-    batches.push(files.slice(i, i + BATCH_SIZE));
-  }
+  const BATCH_SIZE = 5; // Procesar 5 a la vez para no saturar
 
-  // Procesar cada lote
-  for (let batchIndex = 0; batchIndex < batches.length; batchIndex++) {
-    const batch = batches[batchIndex];
-    
-    if (onBatchProgress) {
-      onBatchProgress(batchIndex + 1, batches.length);
-    }
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
 
-    // Subir todas las imágenes del lote en paralelo
-    const batchPromises = batch.map((file, indexInBatch) => {
-      const globalIndex = batchIndex * BATCH_SIZE + indexInBatch;
-      return uploadImageToSpaces(file, (progress) => {
+    try {
+      const url = await uploadToS3(file, undefined, (progress) => {
         if (onImageProgress) {
-          onImageProgress(globalIndex, progress);
+          onImageProgress(i, progress);
         }
       });
-    });
 
-    const batchUrls = await Promise.all(batchPromises);
-    urls.push(...batchUrls);
+      urls.push(url);
+
+      if (onBatchProgress) {
+        onBatchProgress(i + 1, files.length);
+      }
+    } catch (error) {
+      console.error(`Error subiendo archivo ${i + 1}:`, error);
+      // Continuar con los demás archivos
+      urls.push(""); // URL vacía para mantener índices
+    }
   }
 
   return urls;
+}
+
+/**
+ * Elimina múltiples archivos de S3
+ */
+export async function deleteFromS3(urls: string[]): Promise<{
+  success: boolean;
+  deleted: number;
+  failed: number;
+}> {
+  try {
+    console.log("🗑️ Eliminando archivos de S3...", { count: urls.length });
+
+    const response = await fetch("/api/delete", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ urls }),
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json();
+      throw new Error(errorData.error || "Error al eliminar archivos");
+    }
+
+    const data = await response.json();
+    console.log("✅ Archivos eliminados:", data);
+
+    return {
+      success: true,
+      deleted: data.deleted,
+      failed: data.failed,
+    };
+  } catch (error) {
+    console.error("❌ Error al eliminar archivos:", error);
+    throw error;
+  }
 }

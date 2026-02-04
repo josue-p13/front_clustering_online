@@ -14,8 +14,9 @@ const Card = forwardRef<HTMLDivElement, CardProps>(
       <div
         ref={ref}
         className={cn(
-          "bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden",
-          className
+          "bg-white rounded-xl border border-gray-200 overflow-hidden",
+          "shadow-md",
+          className,
         )}
         {...props}
       >
@@ -32,7 +33,7 @@ const Card = forwardRef<HTMLDivElement, CardProps>(
         <div className={cn(!noPadding && "p-6")}>{children}</div>
       </div>
     );
-  }
+  },
 );
 
 Card.displayName = "Card";

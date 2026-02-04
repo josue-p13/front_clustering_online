@@ -1,40 +1,57 @@
-// Componente para la pestaña de Momentos
+// Componente para la pestaña de Momentos (BLOQUEADA)
 "use client";
 
 import Card from "@/components/ui/Card";
-import { Construction } from "lucide-react";
+import { Lock, AlertCircle } from "lucide-react";
 
-export default function MomentsTab() {
+interface MomentsTabProps {
+  disabled?: boolean;
+}
+
+export default function MomentsTab({ disabled = false }: MomentsTabProps) {
   return (
-    <div className="space-y-6">
+    <div className="w-full">
       <Card
-        title="Momentos - Hu & Zernike"
-        subtitle="Extracción de características usando momentos invariantes"
+        title="Momentos Hu/Zernike"
+        subtitle="Esta funcionalidad está deshabilitada"
       >
-        <div className="flex items-center justify-center py-12">
-          <div className="text-center max-w-md">
-            <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-orange-100 mb-4">
-              <Construction className="h-8 w-8 text-orange-600" />
-            </div>
-            <h3 className="text-lg font-semibold text-gray-900 mb-2">
-              En Construcción
+        <div className="flex flex-col items-center justify-center py-12 space-y-4">
+          <div className="w-16 h-16 rounded-full bg-gray-100 flex items-center justify-center">
+            <Lock className="w-8 h-8 text-gray-400" />
+          </div>
+
+          <div className="text-center space-y-2">
+            <h3 className="text-lg font-semibold text-gray-900">
+              Pestaña Bloqueada
             </h3>
-            <p className="text-sm text-gray-600 mb-4">
-              Esta pestaña estará disponible próximamente. Aquí podrás configurar
-              la extracción de momentos Hu y Zernike.
+            <p className="text-sm text-gray-600 max-w-md">
+              La extracción de características usando Momentos Hu/Zernike no
+              está disponible en esta versión.
             </p>
-            <div className="bg-orange-50 border border-orange-200 rounded-lg p-4 text-left">
-              <h4 className="text-sm font-semibold text-orange-900 mb-2">
-                Características planeadas:
-              </h4>
-              <ul className="text-xs text-orange-700 space-y-1">
-                <li>• <strong>Momentos Hu:</strong> Invariantes a traslación, escala y rotación</li>
-                <li>• <strong>Momentos Zernike:</strong> Descriptores de forma ortogonales</li>
-                <li>• Útiles para reconocimiento de formas</li>
-                <li>• Representación compacta de imágenes</li>
+          </div>
+
+          <div className="flex items-start gap-2 p-4 bg-orange-50 border border-orange-200 rounded-lg text-orange-700 max-w-lg mt-4">
+            <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" />
+            <div className="text-sm">
+              <p className="font-medium mb-1">Características disponibles:</p>
+              <ul className="list-disc list-inside space-y-1 text-xs">
+                <li>
+                  <strong>SIFT</strong> - Scale-Invariant Feature Transform
+                </li>
+                <li>
+                  <strong>HOG</strong> - Histogram of Oriented Gradients
+                </li>
+                <li>
+                  <strong>Embeddings</strong> - Deep Learning Features
+                </li>
               </ul>
             </div>
           </div>
+
+          <p className="text-xs text-gray-500 mt-4">
+            Por favor utiliza una de las pestañas de extracción de
+            características disponibles.
+          </p>
         </div>
       </Card>
     </div>
