@@ -6,6 +6,7 @@ export type TabType =
   | "sift"
   | "hog"
   | "embeddings"
+  | "incremental"
   | "results";
 
 export interface HyperParameters {

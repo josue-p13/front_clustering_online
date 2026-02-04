@@ -366,6 +366,13 @@ export default function Home() {
 
       // Conectar a eventos SSE para recibir resultados en tiempo real
       const jobId = response.job_id;
+
+      // Guardar el job ID para clustering incremental
+      setActiveJobIds((prev) => ({
+        ...prev,
+        [activeTab]: jobId,
+      }));
+
       const closeSSE = subscribeToJobEvents(
         jobId,
         // onEpoch: Recibir resultado de cada época
@@ -592,6 +599,16 @@ export default function Home() {
     alert("💾 Resultados guardados exitosamente");
   };
 
+  // Estado para job IDs activos por pestaña (para clustering incremental)
+  const [activeJobIds, setActiveJobIds] = useState<
+    Record<string, string | null>
+  >({
+    moments: null,
+    sift: null,
+    hog: null,
+    embeddings: null,
+  });
+
   const handleDeleteResult = (id: string) => {
     if (confirm("¿Estás seguro de eliminar este resultado?")) {
       setSavedResults((prev) => prev.filter((r) => r.id !== id));
@@ -677,7 +694,6 @@ export default function Home() {
               label: "Momentos",
               icon: <ImageIcon className="h-4 w-4" />,
             },
-
             {
               id: "sift",
               label: "SIFT",
@@ -703,6 +719,7 @@ export default function Home() {
         />
 
         {/* Tab Content */}
+
         <div className="mt-8 space-y-6">
           {activeTab === "data" && (
             <div className="w-full">
@@ -726,6 +743,10 @@ export default function Home() {
               disabled={processingStatus.isProcessing}
               totalImages={totalImages}
               hasData={hasData}
+              jobId={activeJobIds.moments}
+              hasCompletedClustering={
+                currentResults.length > 0 && !processingStatus.isProcessing
+              }
             />
           )}
 
@@ -738,6 +759,10 @@ export default function Home() {
               disabled={processingStatus.isProcessing}
               totalImages={totalImages}
               hasData={hasData}
+              jobId={activeJobIds.sift}
+              hasCompletedClustering={
+                currentResults.length > 0 && !processingStatus.isProcessing
+              }
             />
           )}
 
@@ -750,6 +775,10 @@ export default function Home() {
               disabled={processingStatus.isProcessing}
               totalImages={totalImages}
               hasData={hasData}
+              jobId={activeJobIds.hog}
+              hasCompletedClustering={
+                currentResults.length > 0 && !processingStatus.isProcessing
+              }
             />
           )}
 
@@ -765,6 +794,10 @@ export default function Home() {
               disabled={processingStatus.isProcessing}
               totalImages={totalImages}
               hasData={hasData}
+              jobId={activeJobIds.embeddings}
+              hasCompletedClustering={
+                currentResults.length > 0 && !processingStatus.isProcessing
+              }
             />
           )}
 

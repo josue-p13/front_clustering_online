@@ -2,6 +2,7 @@
 "use client";
 
 import HyperParametersForm from "./HyperParametersForm";
+import IncrementalUploader from "./IncrementalUploader";
 import { HyperParameters } from "@/lib/types";
 
 interface SIFTTabProps {
@@ -10,6 +11,8 @@ interface SIFTTabProps {
   disabled?: boolean;
   totalImages?: number;
   hasData?: boolean;
+  jobId?: string | null;
+  hasCompletedClustering?: boolean;
 }
 
 export default function SIFTTab({
@@ -18,15 +21,24 @@ export default function SIFTTab({
   disabled = false,
   totalImages = 0,
   hasData = false,
+  jobId = null,
+  hasCompletedClustering = false,
 }: SIFTTabProps) {
   return (
-    <div className="w-full">
+    <div className="w-full space-y-6">
       <HyperParametersForm
         initialValues={hyperParameters}
         onSubmit={onHyperParametersChange}
         disabled={disabled}
         totalImages={totalImages}
         hasData={hasData}
+      />
+
+      {/* Clustering Incremental */}
+      <IncrementalUploader
+        jobId={jobId}
+        isEnabled={hasCompletedClustering}
+        extractor="sift"
       />
     </div>
   );

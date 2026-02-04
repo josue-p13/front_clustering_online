@@ -2,7 +2,8 @@
 import { HyperParameters, TabType } from "./types";
 
 const API_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
+  process.env.NEXT_PUBLIC_API_URL ||
+  "https://josue-p13-back-clustering-online.hf.space/api/v1";
 
 export interface StartClusteringPayload {
   hyperParameters: HyperParameters;
