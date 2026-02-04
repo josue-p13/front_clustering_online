@@ -5,9 +5,9 @@ import { ClusteringResult } from "./types";
 export class ClusteringWebSocket {
   private socket: Socket | null = null;
   private url: string;
-  private disabled: boolean = true; // MODO S3 ONLY - Deshabilitar WebSocket
+  private disabled: boolean = true; // WebSocket deshabilitado - usar polling con getClusteringStatus
 
-  constructor(url: string = process.env.NEXT_PUBLIC_WS_URL || "http://localhost:5000") {
+  constructor(url: string = process.env.NEXT_PUBLIC_WS_URL || "http://localhost:8000") {
     this.url = url;
   }
 

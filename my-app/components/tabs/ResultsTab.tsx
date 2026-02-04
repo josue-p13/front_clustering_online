@@ -55,7 +55,10 @@ export default function ResultsTab({
   if (savedResults.length === 0) {
     return (
       <div className="space-y-6">
-        <Card title="Resultados Guardados" subtitle="Historial de procesos de clustering">
+        <Card
+          title="Resultados Guardados"
+          subtitle="Historial de procesos de clustering"
+        >
           <div className="flex flex-col items-center justify-center py-12">
             <FileText className="h-16 w-16 text-gray-400 mb-4" />
             <h3 className="text-lg font-semibold text-gray-900 mb-2">
@@ -63,7 +66,8 @@ export default function ResultsTab({
             </h3>
             <p className="text-sm text-gray-600 text-center max-w-md">
               Los resultados de tus procesos de clustering aparecerán aquí.
-              Completa un proceso de clustering en cualquiera de las pestañas para ver resultados.
+              Completa un proceso de clustering en cualquiera de las pestañas
+              para ver resultados.
             </p>
           </div>
         </Card>
@@ -76,6 +80,7 @@ export default function ResultsTab({
       <Card
         title="Resultados Guardados"
         subtitle={`${savedResults.length} resultado${savedResults.length !== 1 ? "s" : ""} guardado${savedResults.length !== 1 ? "s" : ""}`}
+        className="force-dark"
       >
         <div className="space-y-4">
           {savedResults.map((result) => {
@@ -109,7 +114,9 @@ export default function ResultsTab({
                     {summary && (
                       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-3">
                         <div className="bg-gray-50 rounded-lg p-3">
-                          <p className="text-xs text-gray-600 mb-1">Iteraciones</p>
+                          <p className="text-xs text-gray-600 mb-1">
+                            Iteraciones
+                          </p>
                           <p className="text-lg font-semibold text-gray-900">
                             {summary.iterations}
                           </p>
@@ -121,13 +128,17 @@ export default function ResultsTab({
                           </p>
                         </div>
                         <div className="bg-blue-50 rounded-lg p-3">
-                          <p className="text-xs text-blue-700 mb-1">Dunn Final</p>
+                          <p className="text-xs text-blue-900 mb-1">
+                            Dunn Final
+                          </p>
                           <p className="text-lg font-semibold text-blue-900">
                             {formatNumber(summary.finalDunn)}
                           </p>
                         </div>
                         <div className="bg-purple-50 rounded-lg p-3">
-                          <p className="text-xs text-purple-700 mb-1">Silueta Final</p>
+                          <p className="text-xs text-purple-900 mb-1">
+                            Silueta Final
+                          </p>
                           <p className="text-lg font-semibold text-purple-900">
                             {formatNumber(summary.finalSilhouette)}
                           </p>
@@ -136,19 +147,21 @@ export default function ResultsTab({
                     )}
 
                     <div className="bg-gray-50 rounded-lg p-3">
-                      <p className="text-xs font-medium text-gray-700 mb-2">Hiperparámetros:</p>
+                      <p className="text-xs font-medium text-gray-700 mb-2">
+                        Hiperparámetros:
+                      </p>
                       <div className="flex flex-wrap gap-2 text-xs text-gray-600">
                         <span>k={result.hyperParameters.n_clusters}</span>
                         <span>•</span>
                         <span>lr={result.hyperParameters.learning_rate}</span>
                         <span>•</span>
-                        <span>epochs={result.hyperParameters.epochs}</span>
-                        <span>•</span>
                         <span>p={result.hyperParameters.p}</span>
                         {result.hyperParameters.random_state !== undefined && (
                           <>
                             <span>•</span>
-                            <span>seed={result.hyperParameters.random_state}</span>
+                            <span>
+                              seed={result.hyperParameters.random_state}
+                            </span>
                           </>
                         )}
                       </div>

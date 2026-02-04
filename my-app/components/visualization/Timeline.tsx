@@ -75,9 +75,9 @@ export default function Timeline({
             max={maxIteration}
             value={currentIteration}
             onChange={(e) => onIterationChange(parseInt(e.target.value))}
-            className="w-full h-3 bg-gray-200 rounded-lg appearance-none cursor-pointer slider"
+            className="w-full h-3 bg-[var(--muted)] rounded-lg appearance-none cursor-pointer slider"
             style={{
-              background: `linear-gradient(to right, #3B82F6 0%, #3B82F6 ${progress}%, #E5E7EB ${progress}%, #E5E7EB 100%)`,
+              background: `linear-gradient(to right, var(--primary) 0%, var(--primary) ${progress}%, var(--muted) ${progress}%, var(--muted) 100%)`,
             }}
           />
           
@@ -96,8 +96,8 @@ export default function Timeline({
                 <div
                   className={`w-2 h-2 rounded-full ${
                     result.iteration === currentIteration
-                      ? "bg-blue-600 ring-4 ring-blue-200"
-                      : "bg-gray-400"
+                      ? "bg-[var(--primary)] ring-4 ring-[var(--primary)]/30"
+                      : "bg-[color-mix(in oklab,var(--foreground)40%,transparent)]"
                   }`}
                 />
                 <span className="text-xs text-gray-600 mt-1">
@@ -172,7 +172,7 @@ export default function Timeline({
         </div>
 
         {/* Información adicional */}
-        <div className="flex justify-between text-sm text-gray-600 pt-2 border-t border-gray-200">
+        <div className="flex justify-between text-sm text-[color-mix(in oklab,var(--foreground)70%,transparent)] pt-2 border-t border-[var(--border)]">
           <span>Iteraciones cargadas: {results.length}</span>
           <span>Progreso: {progress.toFixed(1)}%</span>
         </div>

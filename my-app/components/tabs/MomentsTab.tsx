@@ -1,42 +1,46 @@
-// Componente para la pestaña de Momentos
+// Componente funcional para Momentos con hiperparámetros
 "use client";
 
-import Card from "@/components/ui/Card";
-import { Construction } from "lucide-react";
+import HyperParametersForm from "./HyperParametersForm";
+import IncrementalUploader from "./IncrementalUploader";
+import { HyperParameters } from "@/lib/types";
 
-export default function MomentsTab() {
+interface MomentsTabProps {
+  hyperParameters: HyperParameters | null;
+  onHyperParametersChange: (params: HyperParameters) => void;
+  disabled?: boolean;
+  totalImages?: number;
+  hasData?: boolean;
+  jobId?: string | null;
+  hasCompletedClustering?: boolean;
+}
+
+export default function MomentsTab({
+  hyperParameters,
+  onHyperParametersChange,
+  disabled = false,
+  totalImages = 0,
+  hasData = false,
+  jobId = null,
+  hasCompletedClustering = false,
+}: MomentsTabProps) {
   return (
-    <div className="space-y-6">
-      <Card
-        title="Momentos - Hu & Zernike"
-        subtitle="Extracción de características usando momentos invariantes"
-      >
-        <div className="flex items-center justify-center py-12">
-          <div className="text-center max-w-md">
-            <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-orange-100 mb-4">
-              <Construction className="h-8 w-8 text-orange-600" />
-            </div>
-            <h3 className="text-lg font-semibold text-gray-900 mb-2">
-              En Construcción
-            </h3>
-            <p className="text-sm text-gray-600 mb-4">
-              Esta pestaña estará disponible próximamente. Aquí podrás configurar
-              la extracción de momentos Hu y Zernike.
-            </p>
-            <div className="bg-orange-50 border border-orange-200 rounded-lg p-4 text-left">
-              <h4 className="text-sm font-semibold text-orange-900 mb-2">
-                Características planeadas:
-              </h4>
-              <ul className="text-xs text-orange-700 space-y-1">
-                <li>• <strong>Momentos Hu:</strong> Invariantes a traslación, escala y rotación</li>
-                <li>• <strong>Momentos Zernike:</strong> Descriptores de forma ortogonales</li>
-                <li>• Útiles para reconocimiento de formas</li>
-                <li>• Representación compacta de imágenes</li>
-              </ul>
-            </div>
-          </div>
-        </div>
-      </Card>
+    <div className="w-full space-y-6">
+      {/* Formulario de Hiperparámetros */}
+      <HyperParametersForm
+        initialValues={hyperParameters}
+        onSubmit={onHyperParametersChange}
+        disabled={disabled}
+        totalImages={totalImages}
+        hasData={hasData}
+      />
+
+      {/* Clustering Incremental */}
+      <IncrementalUploader
+        jobId={jobId}
+        isEnabled={hasCompletedClustering}
+        extractor="moments"
+      />
     </div>
   );
 }

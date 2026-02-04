@@ -14,8 +14,9 @@ const Card = forwardRef<HTMLDivElement, CardProps>(
       <div
         ref={ref}
         className={cn(
-          "bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden",
-          className
+          "bg-white rounded-xl border border-gray-200 overflow-hidden",
+          "shadow-md",
+          className,
         )}
         {...props}
       >
@@ -32,8 +33,61 @@ const Card = forwardRef<HTMLDivElement, CardProps>(
         <div className={cn(!noPadding && "p-6")}>{children}</div>
       </div>
     );
-  }
+  },
 );
+
+export function CardHeader({
+  children,
+  className = "",
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex flex-col space-y-1.5 p-6", className)}>
+      {children}
+    </div>
+  );
+}
+
+export function CardTitle({
+  children,
+  className = "",
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <h3
+      className={cn(
+        "text-2xl font-semibold leading-none tracking-tight",
+        className,
+      )}
+    >
+      {children}
+    </h3>
+  );
+}
+
+export function CardDescription({
+  children,
+  className = "",
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return <p className={cn("text-sm text-gray-500", className)}>{children}</p>;
+}
+
+export function CardContent({
+  children,
+  className = "",
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return <div className={cn("p-6 pt-0", className)}>{children}</div>;
+}
 
 Card.displayName = "Card";
 

@@ -26,9 +26,9 @@ export default function ProgressBar({
     <div className={cn("w-full", className)}>
       {(label || showPercentage) && (
         <div className="flex justify-between items-center mb-2">
-          {label && <span className="text-sm font-medium text-gray-700">{label}</span>}
+          {label && <span className="text-sm font-medium text-[color-mix(in oklab,var(--foreground)80%,transparent)]">{label}</span>}
           {showPercentage && (
-            <span className="text-sm font-semibold text-gray-900">
+            <span className="text-sm font-semibold text-[var(--foreground)]">
               {clampedValue.toFixed(0)}%
             </span>
           )}
@@ -36,7 +36,7 @@ export default function ProgressBar({
       )}
       <div
         className={cn(
-          "w-full bg-gray-200 rounded-full overflow-hidden",
+          "w-full bg-[var(--muted)] rounded-full overflow-hidden",
           {
             "h-1": size === "sm",
             "h-2": size === "md",
@@ -48,10 +48,10 @@ export default function ProgressBar({
           className={cn(
             "h-full transition-all duration-300 ease-out rounded-full",
             {
-              "bg-gradient-to-r from-blue-500 to-blue-600": color === "blue",
-              "bg-gradient-to-r from-green-500 to-green-600": color === "green",
-              "bg-gradient-to-r from-purple-500 to-purple-600": color === "purple",
-              "bg-gradient-to-r from-red-500 to-red-600": color === "red",
+              "bg-gradient-to-r from-[var(--primary)] to-[var(--secondary)]": color === "blue",
+              "bg-gradient-to-r from-[var(--success)] to-[color-mix(in oklab,var(--success)80%,black)]": color === "green",
+              "bg-gradient-to-r from-[var(--secondary)] to-[color-mix(in oklab,var(--secondary)80%,black)]": color === "purple",
+              "bg-gradient-to-r from-[var(--error)] to-[color-mix(in oklab,var(--error)80%,black)]": color === "red",
             }
           )}
           style={{ width: `${clampedValue}%` }}
