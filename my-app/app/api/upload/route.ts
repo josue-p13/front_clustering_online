@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { S3Client } from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
 
-export const runtime = 'nodejs';
+export const runtime = "nodejs";
 
 const s3Client = new S3Client({
   endpoint: "https://nyc3.digitaloceanspaces.com",
@@ -32,12 +32,28 @@ export async function POST(request: NextRequest) {
     const bytes = await file.arrayBuffer();
     const buffer = Buffer.from(bytes);
 
+    // Log de datos recibidos
+    console.log("📥 Datos recibidos:", {
+      originalFileName: file.name,
+      folderPath: folderPath,
+    });
+
+    // Extraer solo el nombre del archivo (sin ruta)
+    // Por si acaso file.name incluye rutas completas
+    const cleanFileName = file.name.includes("/")
+      ? file.name.split("/").pop()!
+      : file.name;
+
     // Construir la key
     const key = folderPath
-      ? `${folderPath}/${file.name}`
-      : `images/${Date.now()}-${file.name}`;
+      ? `${folderPath}/${cleanFileName}`
+      : `images/${Date.now()}-${cleanFileName}`;
 
-    console.log("📤 Uploading to S3:", { key, size: buffer.length });
+    console.log("📤 Uploading to S3:", {
+      key,
+      cleanFileName,
+      size: buffer.length,
+    });
 
     // Subir a S3
     const upload = new Upload({
@@ -47,6 +63,7 @@ export async function POST(request: NextRequest) {
         Key: key,
         Body: buffer,
         ContentType: file.type,
+        ACL: "public-read", // Hacer el archivo público automáticamente
       },
     });
 

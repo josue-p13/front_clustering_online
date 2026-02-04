@@ -287,13 +287,9 @@ export default function Home() {
   };
 
   const handleStartClustering = async () => {
-    if (
-      activeTab === "data" ||
-      activeTab === "results" ||
-      activeTab === "moments"
-    ) {
+    if (activeTab === "data" || activeTab === "results") {
       alert(
-        "Por favor selecciona una pestaña de extracción de características válida (SIFT, HOG, o Embeddings)",
+        "Por favor selecciona una pestaña de extracción de características válida (Momentos, SIFT, HOG, o Embeddings)",
       );
       return;
     }
@@ -479,15 +475,9 @@ export default function Home() {
               // Empezar desde la primera iteración para poder reproducir
               setCurrentIteration(epochResults[0].iteration);
 
-              // Pequeño delay para asegurar que el estado se actualice antes de cambiar tab
-              setTimeout(() => {
-                // Cambiar a la pestaña de resultados
-                setActiveTab("results");
-
-                alert(
-                  `✅ Clustering completado! ${epochResults.length} pasos procesados con ${currentHyperParams.n_clusters} clusters`,
-                );
-              }, 100);
+              alert(
+                `✅ Clustering completado! ${epochResults.length} pasos procesados con ${currentHyperParams.n_clusters} clusters`,
+              );
             } else {
               alert("✅ Clustering completado!");
             }
@@ -634,7 +624,6 @@ export default function Home() {
     !processingStatus.isProcessing &&
     activeTab !== "data" &&
     activeTab !== "results" &&
-    activeTab !== "moments" &&
     hyperParametersByTab[activeTab] !== null;
 
   return (
@@ -687,8 +676,8 @@ export default function Home() {
               id: "moments",
               label: "Momentos",
               icon: <ImageIcon className="h-4 w-4" />,
-              disabled: true,
             },
+
             {
               id: "sift",
               label: "SIFT",
@@ -726,7 +715,18 @@ export default function Home() {
           )}
 
           {activeTab === "moments" && (
-            <MomentsTab disabled={processingStatus.isProcessing} />
+            <MomentsTab
+              hyperParameters={hyperParametersByTab.moments}
+              onHyperParametersChange={(params) =>
+                setHyperParametersByTab((prev) => ({
+                  ...prev,
+                  moments: params,
+                }))
+              }
+              disabled={processingStatus.isProcessing}
+              totalImages={totalImages}
+              hasData={hasData}
+            />
           )}
 
           {activeTab === "sift" && (
@@ -782,7 +782,7 @@ export default function Home() {
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-lg font-semibold text-gray-900 mb-1">
-                    {activeTab === "moments" && "Momentos Hu/Zernike"}
+                    {activeTab === "moments" && "Momentos"}
                     {activeTab === "sift" &&
                       "SIFT - Scale-Invariant Feature Transform"}
                     {activeTab === "hog" &&

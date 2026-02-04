@@ -126,9 +126,9 @@ export default function HyperParametersForm({
 
     // Validación obligatoria de cluster_sizes
     const sum = clusterSizes.reduce((acc, val) => acc + val, 0);
-    if (sum !== totalImages) {
+    if (sum < totalImages) {
       alert(
-        `⚠️ La suma de imágenes por cluster (${sum}) debe ser igual al total de imágenes (${totalImages})`,
+        `⚠️ La suma de imágenes por cluster (${sum}) debe ser al menos igual al total de imágenes (${totalImages}). Faltan ${totalImages - sum} espacios.`,
       );
       return;
     }
@@ -153,7 +153,7 @@ export default function HyperParametersForm({
   const isValidDistribution =
     hasData &&
     totalImages > 0 &&
-    totalImagesInClusters === totalImages &&
+    totalImagesInClusters >= totalImages &&
     clusterSizes.every((size) => size > 0);
 
   return (
@@ -352,11 +352,17 @@ export default function HyperParametersForm({
                     )}
                   </div>
                   {!isValidDistribution &&
-                    totalImagesInClusters !== totalImages && (
+                    totalImagesInClusters < totalImages && (
                       <p className="text-xs mt-2">
-                        {totalImagesInClusters < totalImages
-                          ? `Faltan ${totalImages - totalImagesInClusters} imágenes por distribuir`
-                          : `Hay ${totalImagesInClusters - totalImages} imágenes de más`}
+                        Faltan ${totalImages - totalImagesInClusters} espacios
+                        por agregar
+                      </p>
+                    )}
+                  {isValidDistribution &&
+                    totalImagesInClusters > totalImages && (
+                      <p className="text-xs mt-2 text-green-700">
+                        ℹ️ Hay {totalImagesInClusters - totalImages} espacios de
+                        sobra (válido)
                       </p>
                     )}
                 </div>
